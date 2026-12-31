@@ -14,18 +14,25 @@ header button{border-radius:50%;width:44px;height:44px;font-size:20px;padding:0}
 img{display:block;width:100%;border-radius:26px}
 .hero{box-shadow:0 5px #e8d9b1}
 h2{font-size:19px;margin:21px 0 11px}
-i{display:inline-block;background:#286a5e;color:white;border-radius:50%;width:25px;line-height:25px;font: bold 16px/25px sans-serif;text-align:center}
+.home .hero{height:clamp(130px,19svh,172px);object-fit:cover;object-position:50% 20%}
+.home h1{font-size:clamp(20px,6.5vw,28px);margin:18px 0 4px}
+.home h1 span{color:#ad4906}
+.home h1+p{font-size:15px;line-height:1.65}
+.home strong{color:#206b57}
+.home h2{margin-top:16px}
 .stages{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
 .stages button{font-size:14px;padding:7px 0 10px;border:2px solid transparent}
 .stages b,.options b{display:block;font:30px/1.45 "Apple Color Emoji","Segoe UI Emoji",sans-serif}
 .stages [aria-pressed=true]{background:#d8f7e6;border-color:#229972;box-shadow:0 3px #229972}
-.routes{display:grid;gap:13px}
-.routes button{padding:11px 15px;text-align:left;min-height:76px;font-size:18px;background:#cff3e6;box-shadow:0 4px #94d9bf;gap:13px}
+.routes{display:grid;grid-template-columns:repeat(2,1fr);gap:16px 12px;margin-top:24px}
+.routes button{justify-content:center;min-height:70px;font-size:16px;background:#cff3e6;box-shadow:0 4px #94d9bf}
+.routes button:first-child{grid-column:1/-1;position:relative;min-height:84px;font-size:23px}
+.routes button:first-child small{font-size:14px}
+.routes em{position:absolute;right:18px;font: bold 32px sans-serif}
 .routes button:first-child,.primary{background:#ffba43;color:#4a3014;box-shadow:0 5px #ed8c26}
 .routes button:last-child{background:#d7efff;box-shadow:0 4px #a5d8f4}
-.routes b{font-size:30px;background:#ffffffa6;border-radius:16px;text-align:center;width:48px}
-.routes span,.review span:first-child{flex:1}
-em{font: bold 28px sans-serif}
+.routes b{font-size:24px}
+.review span:first-child{flex:1}
 small,p,summary,#hint,#peek,#speed,#voiceNote{font-size:14px;color:#48605c}
 small{display:block;font-weight:500}
 .routes small{font-size:13px;color:inherit}
@@ -70,5 +77,5 @@ details.paper{padding:4px 14px}
 .report .primary{margin-top:7px}
 .review{width:100%;text-align:left}
 .review span:last-child{text-align:right}
-@media(max-width:365px){main{padding-inline:12px}.routes button{padding:10px;gap:7px}.routes small,.stages button{font-size:12px}.score b{font-size:16px}}
+@media(max-width:365px){main{padding-inline:12px}.routes button{padding:5px;gap:4px;font-size:14px}.routes em{right:9px}.routes+p,.stages button{font-size:12px}.score b{font-size:16px}}
 @media(prefers-reduced-motion:reduce){.confetti{display:none}button{transition:none}}

@@ -1,5 +1,5 @@
 const app=document.querySelector('#app')
-const stages=['启蒙起步','学过 1–2 年','能读小章节书']
+const stages=['启蒙起步','学过 1–2 年','能读英文小书']
 const modes=['完整双关体检','单测听力','单测认读']
 const tracks=['听力','认读']
 const refs=[
@@ -146,12 +146,18 @@ function home(){
   stopVoice()
   upcoming.clear()
   locked=null
-  frame(`<img class="hero" src="./trail.svg" alt="戴探险帽的小狐狸在山间寻宝">
-    <h2><i>1</i> 你学到哪儿啦？</h2>
-    <div class="stages">${stages.map((s,i)=>`<button data-stage="${i}" aria-pressed="${stage===i}"><b>${['🌱','🌿','🌳'][i]}</b>${s}</button>`).join('')}</div>
-    <h2><i>2</i> 选一条探险路线</h2>
-    <div class="routes">${modes.map((m,i)=>`<button data-mode="${i}"><b>${['🏆','🎧','📖'][i]}</b><span>${m}<small>${['约 5 分钟 · 听音 15 题 + 认读 15 题','听音寻宝 · 15 题','看词认物 · 15 题'][i]}</small></span><em>›</em></button>`).join('')}</div>
-    <p class="center">5–12 岁 · 无需登录 · 记录只留在本机</p>${historyView()}`)
+  frame(`<section class="home">
+    <img class="hero" src="./trail.svg?v=3" alt="戴探险帽的小狐狸在山间寻宝">
+    <h1><span>5 分钟</span>测出孩子的英语词汇量</h1>
+    <p class="center"><strong>听力词 + 认读词分开测</strong><br>对标剑桥 / RAZ 级别 · 附陌生词清单</p>
+    <h2>① 孩子目前的英语水平</h2>
+    <div class="stages">${stages.map((s,i)=>`<button data-stage="${i}" aria-pressed="${stage===i}"><b aria-hidden="true">${['🌱','🌿','🌳'][i]}</b>${s}</button>`).join('')}</div>
+    <div class="routes">
+      <button data-mode="0"><span>开始完整测评<small>听音 15 题 + 认读 15 题 · 约 5 分钟</small></span><em aria-hidden="true">›</em></button>
+      <button data-mode="1"><b aria-hidden="true">🎧</b><span>只测听力词汇<small>15 题</small></span></button>
+      <button data-mode="2"><b aria-hidden="true">📖</b><span>只测认读词汇<small>15 题</small></span></button>
+    </div>
+    <p class="center">5–12 岁 · 免费无广告 · 无需登录 · 记录仅留本机</p>${historyView()}</section>`)
   document.querySelectorAll('[data-stage]').forEach(b=>b.onclick=()=>{
     stage=+b.dataset.stage
     document.querySelectorAll('[data-stage]').forEach(x=>x.setAttribute('aria-pressed',x===b))

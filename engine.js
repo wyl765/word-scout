@@ -48,6 +48,7 @@ const engine=(()=>{
       accuracy:Math.round(100*answers.filter(a=>a.ok).length/answers.length),
       skips:answers.filter(a=>a.skip).length,stats}
   }
-  return {step,draw,estimate}
+  const audioPath=word=>`audio/${word.trim().toLowerCase().replace(/\s+/g,'-')}.mp3`
+  return {step,draw,estimate,audioPath}
 })()
 if(typeof module!=='undefined')module.exports=engine

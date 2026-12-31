@@ -11,34 +11,96 @@ const refs=[
 const key='wordscout-v1'
 let historyRows=[],storageError='',stage=0,mode=0,mute=false,audio,slow=false
 let track,state,used,seen,answers,question,locked,results,hints,utterance
+const player=new Audio()
+player.preload='auto'
+player.setAttribute('playsinline','')
+let playback=0,primed=false,effects
+const upcoming=new Map()
 try{historyRows=JSON.parse(localStorage.getItem(key)||'[]')}
 catch{storageError='无法读取本机历史，请检查浏览器存储权限。'}
-function play(notes){
+function unlock(){
   if(mute)return
-  const Audio=window.AudioContext||window.webkitAudioContext
-  if(!Audio)return
-  audio??=new Audio()
-  if(audio.state==='suspended')audio.resume()
-  notes.forEach((f,i)=>{
-    const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+i*.105
-    o.frequency.value=f
-    g.gain.setValueAtTime(.001,t)
-    g.gain.exponentialRampToValueAtTime(.085,t+.012)
-    g.gain.exponentialRampToValueAtTime(.001,t+.22)
-    o.connect(g).connect(audio.destination)
-    o.start(t);o.stop(t+.24)
+  if(!primed&&!player.src){
+    primed=true
+    player.src='data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA=='
+    player.play().catch(e=>{if(e.name!=='AbortError')console.warn('首次朗读需再次点按',e)})
+  }
+  const Context=window.AudioContext||window.webkitAudioContext
+  if(!Context)return
+  if(!audio){
+    audio=new Context()
+    effects=audio.createGain()
+    effects.connect(audio.destination)
+  }
+  if(audio.state!=='running')audio.resume().catch(e=>console.warn('音效未解锁',e))
+}
+document.addEventListener('touchend',unlock,{capture:true,passive:true})
+document.addEventListener('click',e=>{
+  unlock()
+  if(e.target.closest('button:not(#sound):not(#skip):not([data-answer]):not(.review):not(#listen):not(#speed)'))play('tap')
+},true)
+const tunes={tap:[659],soft:[392,330],win:[523,659,784],finish:[523,659,784,988,1047]}
+function play(kind){
+  if(mute||!audio)return
+  const bright=kind==='win'||kind==='finish'
+  tunes[kind].forEach((f,i)=>{
+    const t=audio.currentTime+i*(kind==='finish' ? .135 : .095)
+    const filter=audio.createBiquadFilter()
+    filter.type='lowpass'
+    filter.frequency.value=bright?4200:1900
+    filter.connect(effects)
+    function partial(ratio,volume,duration,attack){
+      const o=audio.createOscillator(),g=audio.createGain()
+      o.frequency.value=f*ratio
+      g.gain.setValueAtTime(0,t)
+      g.gain.linearRampToValueAtTime(volume,t+attack)
+      g.gain.exponentialRampToValueAtTime(.0001,t+duration)
+      o.connect(g).connect(filter)
+      o.start(t);o.stop(t+duration)
+    }
+    partial(1,bright ? .092 : .052,kind==='tap' ? .23 : .54,.009)
+    partial(4.01,bright ? .023 : .01,.09,.003)
+    partial(2,.014,.18,.006)
+    if(bright)partial(3.005,.012,1.05,.035)
   })
+}
+function stopVoice(){
+  playback++
+  player.onerror=null
+  player.pause()
+  if(utterance){window.speechSynthesis.cancel();utterance=null}
+}
+function prepare(word){
+  const path=engine.audioPath(word)
+  if(player.getAttribute('src')!==path)player.src=path
+  else if(player.error)player.load()
 }
 function speak(word){
   const msg=document.querySelector('#voiceNote')
   const warn=text=>{if(msg)msg.textContent=text}
   if(mute)return warn('已静音，请先打开右上角声音。')
+  stopVoice()
+  const id=playback,rate=slow&&locked===false ? .78 : 1
+  warn('')
+  prepare(word)
+  player.currentTime=0
+  player.preservesPitch=true
+  player.defaultPlaybackRate=player.playbackRate=rate
+  const failed=()=>{
+    if(id!==playback||mute)return
+    stopVoice()
+    fallback(word,rate,warn,msg)
+  }
+  player.onerror=failed
+  player.play().catch(failed)
+}
+function fallback(word,rate,warn,msg){
   if(!window.speechSynthesis||!window.SpeechSynthesisUtterance)
     return warn('设备不支持朗读，请家长帮忙读。')
   speechSynthesis.cancel()
   utterance=new SpeechSynthesisUtterance(word)
   utterance.lang='en-US'
-  utterance.rate=slow && locked===false ? 0.75 : 1
+  utterance.rate=rate
   const voice=speechSynthesis.getVoices().find(v=>v.localService&&v.lang.replace('_','-')==='en-US')
   if(voice)utterance.voice=voice
   utterance.onerror=e=>{
@@ -54,7 +116,15 @@ function frame(body,back=false){
     <button id="sound" aria-label="切换静音" aria-pressed="${mute}">${sound()}</button></header>${body}`
   document.querySelector('#sound').onclick=e=>{
     mute=!mute
-    if(mute){window.speechSynthesis?.cancel();audio?.suspend()}else play([720])
+    if(mute){
+      stopVoice()
+      effects?.disconnect()
+      effects=null
+    }else{
+      unlock()
+      if(audio&&!effects){effects=audio.createGain();effects.connect(audio.destination)}
+      play('tap')
+    }
     e.currentTarget.textContent=sound()
     e.currentTarget.setAttribute('aria-pressed',mute)
     const msg=document.querySelector('#voiceNote')
@@ -63,7 +133,6 @@ function frame(body,back=false){
   if(back)document.querySelector('#back').onclick=()=>{
     if(locked===false&&!confirm('返回首页会结束本次探险，确定吗？'))return
     if(locked===true&&document.querySelector('.options'))return
-    window.speechSynthesis?.cancel()
     home()
   }
   window.scrollTo(0,0)
@@ -74,6 +143,8 @@ function historyView(){
     ${historyRows.map(r=>`<p>${new Date(r.date).toLocaleDateString('zh-CN')}　听 ${range(r.scores[0])} · 读 ${range(r.scores[1])}</p>`).join('')}</details>`:''}`
 }
 function home(){
+  stopVoice()
+  upcoming.clear()
   locked=null
   frame(`<img class="hero" src="./trail.svg" alt="戴探险帽的小狐狸在山间寻宝">
     <h2><i>1</i> 你学到哪儿啦？</h2>
@@ -82,12 +153,12 @@ function home(){
     <div class="routes">${modes.map((m,i)=>`<button data-mode="${i}"><b>${['🏆','🎧','📖'][i]}</b><span>${m}<small>${['约 5 分钟 · 听音 15 题 + 认读 15 题','听音寻宝 · 15 题','看词认物 · 15 题'][i]}</small></span><em>›</em></button>`).join('')}</div>
     <p class="center">5–12 岁 · 无需登录 · 记录只留在本机</p>${historyView()}`)
   document.querySelectorAll('[data-stage]').forEach(b=>b.onclick=()=>{
-    play([660]);stage=+b.dataset.stage
+    stage=+b.dataset.stage
     document.querySelectorAll('[data-stage]').forEach(x=>x.setAttribute('aria-pressed',x===b))
   })
   document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{
     mode=+b.dataset.mode;used=new Set();seen=new Set();results=[null,null];slow=false
-    play([520,680]);start(mode===2?1:0)
+    start(mode===2?1:0)
   })
 }
 function start(t){
@@ -98,7 +169,8 @@ function start(t){
 const assisted=['动作','地点','地貌','城镇','衣物','生活','活动','状态','户外']
 function ask(){
   locked=false
-  question=engine.draw(words,state.level,used,seen)
+  question=upcoming.get(state.level)?.question??engine.draw(words,state.level,used,seen)
+  upcoming.clear()
   const {target:w,choices}=question
   used.add(w.word);seen.add(w.category)
   const hint=hints??(w.level>=3||assisted.includes(w.category))
@@ -107,7 +179,7 @@ function ask(){
     <div class="rail"><div style="width:${(answers.length+1)/15*100}%"></div></div>
     ${track?`<div class="prompt"><small>哪个图和这个词最配？</small><div style="font-size:min(${Math.min(48,490/w.word.length)}px,10vw)">${w.word}</div></div>`:
     `<div class="listen"><button id="listen"><b>📣</b> 点我听单词</button>
-    <button id="speed" aria-pressed="${slow}">${slow?'🐢 慢速 0.75×':'🐇 正常语速'}</button></div>
+    <button id="speed" aria-pressed="${slow}">${slow?'🐢 慢速 0.78×':'🐇 正常语速'}</button></div>
     <div class="parent"><button id="peek" aria-expanded="false">家长领读词 · 点按偷看</button></div>
     <div id="voiceNote" role="status">${mute?'已静音，可请家长领读。':''}</div>`}
     <div class="line"><strong>选一张图片</strong><button id="hint" aria-pressed="${hint}">中文辅助 ${hint?'开':'关'}</button></div>
@@ -115,10 +187,20 @@ function ask(){
     <button id="skip">不认识 / 跳过　→</button>
     <p class="center" role="status" id="feedback">不会就跳过，不用猜哦！</p></section>`,true)
   if(!track){
+    prepare(w.word)
+    // 连对或连错可能换档，预抽每个可能档位，答题后只采用命中的一题。
+    if(answers.length<14)for(const ok of [true,false]){
+      const {level}=engine.step(state,ok)
+      if(upcoming.has(level))continue
+      const next=engine.draw(words,level,used,seen)
+      const clip=new Audio(engine.audioPath(next.target.word))
+      clip.preload='auto'
+      upcoming.set(level,{question:next,clip})
+    }
     document.querySelector('#listen').onclick=()=>{if(!locked)speak(w.word)}
     document.querySelector('#speed').onclick=({currentTarget:b})=>{
       if(locked)return
-      slow=!slow;b.textContent=slow?'🐢 慢速 0.75×':'🐇 正常语速'
+      slow=!slow;b.textContent=slow?'🐢 慢速 0.78×':'🐇 正常语速'
       b.setAttribute('aria-pressed',slow);speak(w.word)
     }
     document.querySelector('#peek').onclick=({currentTarget:b})=>{
@@ -138,15 +220,15 @@ function ask(){
 function answer(choice,button){
   if(locked)return
   locked=true
-  window.speechSynthesis?.cancel()
+  stopVoice()
   const w=question.target,ok=choice===w
   answers.push({word:w.word,level:w.level,ok,skip:!choice})
   state=engine.step(state,ok)
   const feedback=document.querySelector('#feedback')
   feedback.textContent=ok?'太棒了，找到宝藏啦！':'没关系，我们继续探险！'
   feedback.className='toast'
+  play(ok?'win':'soft')
   if(ok){
-    play([660,880,1108])
     button.classList.add('win')
     for(let i=0;i<22;i++){
       const dot=document.createElement('div')
@@ -158,7 +240,7 @@ function answer(choice,button){
   setTimeout(()=>{
     if(answers.length<15)return ask()
     results[track]={...engine.estimate(answers),answers}
-    play([523,659,784,1047,880,1047])
+    play('finish')
     if(!mode&&!track){
       locked=null
       frame(`<img class="hero" src="./trail.svg" alt=""><div class="paper center"><h1>第一关完成啦！</h1><p>接下来只看单词，不听发音。</p><button class="primary" id="next">进入第二关 · 看词认物 →</button></div>`,true)
@@ -206,7 +288,8 @@ function report(){
       const w=words.find(x=>x.word===a.word)
       return `<button class="review" data-word="${w.word}">🔊 <span>${w.word} <small>/${w.phonetic}/</small></span><span>${w.zh}<small>${a.skip?'跳过':'再练练'}</small></span></button>`
     }).join('')||'<p>全部找到啦！</p>'}${historyView()}<button class="primary" id="again">再探险一次</button></div>`,true)
-  document.querySelector('#again').onclick=()=>{window.speechSynthesis?.cancel();home()}
+  if(missed.length)prepare(missed[0].word)
+  document.querySelector('#again').onclick=home
   document.querySelectorAll('[data-word]').forEach(b=>b.onclick=()=>speak(b.dataset.word))
   document.querySelector('#card').onclick=()=>card(row,ref)
 }

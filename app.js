@@ -11,6 +11,7 @@ const refs=[
 const key='wordscout-v1'
 let historyRows=[],storageError='',stage=0,mode=0,mute=false,audio,slow=false
 let track,state,used,seen,answers,question,locked,results,hints,utterance
+let wrongAttempts,skipSeen
 const player=new Audio()
 player.preload='auto'
 player.setAttribute('playsinline','')
@@ -147,15 +148,15 @@ function home(){
   upcoming.clear()
   locked=null
   frame(`<section class="home">
-    <img class="hero" src="./trail.svg?v=3" alt="戴探险帽的小狐狸在山间寻宝">
-    <h1><span>5 分钟</span>测出孩子的英语词汇量</h1>
+    <img class="hero" src="./trail.svg?v=4" alt="戴探险帽的小狐狸在山间寻宝">
+    <h1><span>6 分钟</span>测出孩子的英语词汇量</h1>
     <p class="center"><strong>听力词 + 认读词分开测</strong><br>对标剑桥 / RAZ 级别 · 附陌生词清单</p>
     <h2>① 孩子目前的英语水平</h2>
     <div class="stages">${stages.map((s,i)=>`<button data-stage="${i}" aria-pressed="${stage===i}"><b aria-hidden="true">${['🌱','🌿','🌳'][i]}</b>${s}</button>`).join('')}</div>
     <div class="routes">
-      <button data-mode="0"><span>开始完整测评<small>听音 15 题 + 认读 15 题 · 约 5 分钟</small></span><em aria-hidden="true">›</em></button>
-      <button data-mode="1"><b aria-hidden="true">🎧</b><span>只测听力词汇<small>15 题</small></span></button>
-      <button data-mode="2"><b aria-hidden="true">📖</b><span>只测认读词汇<small>15 题</small></span></button>
+      <button data-mode="0"><span>开始完整测评<small>听音 24 题 + 认读 24 题 · 约 6 分钟</small></span><em aria-hidden="true">›</em></button>
+      <button data-mode="1"><b aria-hidden="true">🎧</b><span>只测听力词汇<small>24 题</small></span></button>
+      <button data-mode="2"><b aria-hidden="true">📖</b><span>只测认读词汇<small>24 题</small></span></button>
     </div>
     <p class="center">5–12 岁 · 免费无广告 · 无需登录 · 记录仅留本机</p>${historyView()}</section>`)
   document.querySelectorAll('[data-stage]').forEach(b=>b.onclick=()=>{
@@ -164,12 +165,13 @@ function home(){
   })
   document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{
     mode=+b.dataset.mode;used=new Set();seen=new Set();results=[null,null];slow=false
+    wrongAttempts=0;skipSeen=false
     start(mode===2?1:0)
   })
 }
 function start(t){
   track=t;answers=[];hints=null
-  state={level:stage===2||(stage===1&&t===0)?2:1,streak:0}
+  state=engine.start(stage)
   ask()
 }
 const assisted=['动作','地点','地貌','城镇','衣物','生活','活动','状态','户外']
@@ -181,8 +183,8 @@ function ask(){
   used.add(w.word);seen.add(w.category)
   const hint=hints??(w.level>=3||assisted.includes(w.category))
   frame(`<section class="quiz ${track?'read':''}">
-    <div class="line"><h2>${track?'📖 看词认物':'🎧 听音寻宝'}</h2><strong>${answers.length+1} / 15</strong></div>
-    <div class="rail"><div style="width:${(answers.length+1)/15*100}%"></div></div>
+    <div class="line"><h2>${track?'📖 看词认物':'🎧 听音寻宝'}</h2><strong>${answers.length+1} / ${engine.length}</strong></div>
+    <div class="rail"><div style="width:${(answers.length+1)/engine.length*100}%"></div></div>
     ${track?`<div class="prompt"><small>哪个图和这个词最配？</small><div style="font-size:min(${Math.min(48,490/w.word.length)}px,10vw)">${w.word}</div></div>`:
     `<div class="listen"><button id="listen"><b>📣</b> 点我听单词</button>
     <button id="speed" aria-pressed="${slow}">${slow?'🐢 慢速 0.78×':'🐇 正常语速'}</button></div>
@@ -195,7 +197,7 @@ function ask(){
   if(!track){
     prepare(w.word)
     // 连对或连错可能换档，预抽每个可能档位，答题后只采用命中的一题。
-    if(answers.length<14)for(const ok of [true,false]){
+    if(answers.length<engine.length-1)for(const ok of [true,false]){
       const {level}=engine.step(state,ok)
       if(upcoming.has(level))continue
       const next=engine.draw(words,level,used,seen)
@@ -231,7 +233,10 @@ function answer(choice,button){
   answers.push({word:w.word,level:w.level,ok,skip:!choice})
   state=engine.step(state,ok)
   const feedback=document.querySelector('#feedback')
-  feedback.textContent=ok?'太棒了，找到宝藏啦！':'没关系，我们继续探险！'
+  if(!choice)skipSeen=true
+  if(choice&&!ok)wrongAttempts++
+  const remind=!ok&&!skipSeen&&wrongAttempts===2
+  feedback.textContent=remind?'不认识直接点「不认识 / 跳过」，测出来会更准哦~':ok?'太棒了，找到宝藏啦！':'没关系，我们继续探险！'
   feedback.className='toast'
   play(ok?'win':'soft')
   if(ok){
@@ -244,18 +249,21 @@ function answer(choice,button){
     }
   }
   setTimeout(()=>{
-    if(answers.length<15)return ask()
+    if(answers.length<engine.length)return ask()
     results[track]={...engine.estimate(answers),answers}
     play('finish')
     if(!mode&&!track){
       locked=null
-      frame(`<img class="hero" src="./trail.svg" alt=""><div class="paper center"><h1>第一关完成啦！</h1><p>接下来只看单词，不听发音。</p><button class="primary" id="next">进入第二关 · 看词认物 →</button></div>`,true)
+      frame(`<img class="hero" src="./trail.svg?v=4" alt=""><div class="paper center"><h1>第一关完成啦！</h1><p>接下来只看单词，不听发音。</p><button class="primary" id="next">进入第二关 · 看词认物 →</button></div>`,true)
       document.querySelector('#next').onclick=()=>start(1)
     }else report()
-  },ok?720:1000)
+  },remind?2600:ok?720:1000)
 }
-const middle=r=>(r.lo+r.hi)/2
-const band=r=>[350,650,1000].filter(n=>middle(r)>n).length
+const band=r=>[350,650,1000].filter(n=>r.value>n).length
+const label=b=>`${refs[Math.floor((b-1)/2)][0]} ${b%2?(b===1?'启蒙':'基础'):'进阶'}`
+const solid=r=>r.solid?label(r.solid):'尚未连续达标'
+const learning=r=>r.learning?label(r.learning):'暂未测到边界'
+const point=r=>`约 ${Math.round(r.value/10)*10} 词`
 function advice(){
   const [a,b]=results
   if(!a)return '一起指读短句，再单测听力，看看听到时能否认出。'
@@ -274,19 +282,25 @@ function report(){
   const missed=results.flatMap(r=>r?r.answers.filter(a=>!a.ok):[])
   const ref=refs[band(results[1]||results[0])]
   frame(`<div class="report"><h1>词汇体检报告</h1><p class="center">${new Date(row.date).toLocaleDateString('zh-CN')} · ${modes[mode]}</p>
-    <section class="paper">${results.map((r,i)=>r?`<div class="score"><div class="line"><strong>${i?'📖':'🎧'} ${tracks[i]}词汇</strong><b>约 ${range(r)} 词</b></div>
+    <section class="paper">${results.map((r,i)=>r?`<div class="score"><div class="line"><strong>${i?'📖':'🎧'} ${tracks[i]}词汇</strong><b>${point(r)}</b></div>
+      <div class="range">参考范围 ${range(r)} 词</div>
       <div class="rail"><div style="width:${r.hi/15}%;background:linear-gradient(90deg,${i?'#48a9da':'#1ca988'} ${r.lo/r.hi*100}%,${i?'#b1e6ff':'#96e8d3'} 0)"></div></div>
-      <small>${refs[band(r)][0]} · 正确率 ${r.accuracy}% · 跳过 ${r.skips} 题</small>
+      <div class="badge">稳固掌握 <strong>${solid(r)}</strong></div>
+      <div class="badge zone">当前学习区 <strong>${learning(r)}</strong></div>
+      <small>正确率 ${r.accuracy}% · 跳过 ${r.skips} 题</small>
       ${previous[i]?`<small>上次 ${range(previous[i])} 词 · ${r.lo>previous[i].hi?'区间上移':r.hi<previous[i].lo?'区间下移':'区间重叠'}</small>`:''}</div>`:`<p>${tracks[i]}词汇 · 未测</p>`).join('')}
       <small>浅色为估算范围 · 满刻度 1,500 词</small></section>
     <section class="paper plan"><strong>🗺️ 试读起点 · 按${results[1]?'认读':'听力暂估'}</strong>
       <p>RAZ ${ref[1]}　·　牛津树 ${ref[2]} 级<br>Khan Academy Kids：${ref[3]}</p>
       <b>${advice()}</b></section>
     <p>各级正确率扣除随机猜中的影响，跳过计零，再按各档词量加权。抽样区间仅供参考，非官方考试成绩。</p>
-    <details><summary>估算细节与各级作答</summary>
-      <p>按 350、300、350、500 词分段。校正正确数为（4 × 正确数 − 未跳过题数）÷ 3，最低为 0。除以该档全部题数后用 Wilson 形式（z=1.28）放宽上下界，合计后向外取整到十位。未测低档借用下一实测档，未测高档下界为零、上界比例逐档减半。</p>
-      <p>每关仅 15 题，区间未经统计校准。词库参考剑桥阶段编排，非官方原表；按区间中点匹配档位，分级读物仅建议试读，不是官方换算。</p>
-      ${results.map((r,i)=>r?`<b>${tracks[i]}</b>${r.stats.map((s,j)=>`<p>L${j+1} · 作答 ${s.n} · 正确 ${s.right} · 跳过 ${s.skip}</p>`).join('')}`:'').join('')}</details>
+    <details class="distribution"><summary>估算细节与 8 阶作答分布</summary>
+      ${results.map((r,i)=>r?`<table><caption>${tracks[i]} · 标准误约 ${Math.round(r.se)} 词</caption>
+      <thead><tr><th>档位</th><th>题数</th><th>答对</th><th>跳过</th><th>掌握率</th><th>贡献词数</th></tr></thead>
+      <tbody>${r.stats.map((s,j)=>`<tr><th>Band ${j+1}</th><td>${s.n}</td><td>${s.right}</td><td>${s.skip}</td><td>${s.n||s.inferred?Math.round(s.p*100)+'%'+(s.inferred?'*':''):'—'}</td><td>${Math.round(s.contribution)}</td></tr>`).join('')}</tbody></table>`:'').join('')}
+      <p>每档掌握率＝（答对数 − 答错数 ÷ 3）÷ 题数，最低为零。* 表示借用上方最近实测档，最多 96%；— 表示未测高档，不计词数。最高实测档达到 45% 时，仅给下一档留少量误差。</p>
+      <p>各档按 ${engine.bands.join('、')} 词加权。参考范围为估计值上下 1.28 倍合并标准误（各档加权方差相加后开方），取整到十位。名义覆盖率 80%，未用真实儿童样本验证。</p>
+      <p>从首档连续达到 75% 视为稳固，首个实测达到 30% 但不足 75% 的档位为学习区。剑桥词表内的八档划分及读物建议均非官方换算。</p></details>
     <button class="primary" id="card">保存 PNG 体检卡 ↓</button><div id="preview"></div>
     <h2>📒 本次陌生词小本本 · ${missed.length}</h2>
     <div id="voiceNote" role="status"></div>
@@ -315,12 +329,13 @@ function card(row,ref){
   text(new Date(row.date).toLocaleDateString('zh-CN'),24,80,14)
   results.forEach((r,i)=>{
     const y=147+i*102
-    text(`${tracks[i]}词汇    ${r?'约 '+range(r)+' 词':'未测'}`,22,y,21)
+    text(`${tracks[i]}词汇    ${r?point(r):'未测'}`,22,y,21)
     if(!r)return
     rect(22,y+12,315,13,'#eee6ce')
     rect(22,y+12,r.hi*.21,13,i?'#afe2ff':'#96e8d3')
     rect(22,y+12,r.lo*.21,13,i?'#48a9da':'#1ca988')
-    text(`${refs[band(r)][0]} · 正确率 ${r.accuracy}% · 跳过 ${r.skips}`,22,y+49,14)
+    text(`参考范围 ${range(r)} 词 · 稳固掌握 ${solid(r)}`,22,y+46,13)
+    text(`当前学习区 ${learning(r)}`,22,y+66,13)
   })
   rect(15,328,330,174,'#dcf6e7')
   text(`试读 · RAZ ${ref[1]} / 牛津树 ${ref[2]} 级`,25,363,17)

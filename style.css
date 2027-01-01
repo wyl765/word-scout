@@ -67,7 +67,16 @@ h1{text-align:center;font-size:26px;margin:6px 0}
 h1+p{margin:0 0 14px}
 .paper,.review{padding:16px;background:#fff;border-radius:22px;margin:14px 0;box-shadow:0 4px #eee5cf}
 .score{margin-bottom:13px}
-.score b{font-size:19px}
+.score+.score{padding-top:12px;border-top:1px dashed #d7dfd9}
+.score .line b{font-size:27px;color:#12634f}
+.range{text-align:right;font-size:14px;font-variant-numeric:tabular-nums}
+.badge{display:flex;justify-content:space-between;gap:6px;background:#dff6ec;color:#135744;font-size:14px;padding:5px 10px;border-radius:12px;margin:6px 0}
+.zone{background:#ffefc8;color:#70410a}
+.distribution table{width:100%;text-align:right;font-size:13px;font-variant-numeric:tabular-nums;border-collapse:collapse;margin-bottom:12px}
+.distribution caption{text-align:left;font-weight:bold;padding:6px 0}
+.distribution tr:nth-child(odd){background:#fff}
+.distribution th,.distribution td{padding:5px 2px}
+.distribution th:first-child{text-align:left}
 .score .rail{margin:8px 0}
 .plan{background:#d8f5e5}
 .plan p{margin:7px 0}
